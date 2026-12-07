@@ -59,6 +59,8 @@ private:
     util::Event m_emuProcessEvent{};
 
     std::chrono::steady_clock::time_point m_mouseHideTime;
+    bool m_gvOpenMenu = false; // Game Vault: View tapped on a controller, open the menu bar
+    bool m_gvAltUp = false;    // Game Vault: Alt sent down last frame, up this one
 
     void RunEmulator();
 

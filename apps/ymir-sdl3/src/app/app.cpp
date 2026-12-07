@@ -1548,6 +1548,25 @@ void App::RunEmulator() {
                 combo |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK) &&
                          SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START);
             }
+            // Game Vault 12-07 (Fonslayer: the menu cannot be reached with the controller): a short tap of View
+            // alone opens the menu bar (as Alt on a keyboard); the D-pad, A and B then work in it
+            static uint64 s_gvViewSince = 0;
+            static bool s_gvViewSpoiled = false;
+            bool view = false, other = false;
+            for (auto &[id, pad] : gamepads) {
+                view |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK);
+                other |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START);
+            }
+            if (view) {
+                if (s_gvViewSince == 0) s_gvViewSince = SDL_GetTicks(), s_gvViewSpoiled = false;
+                s_gvViewSpoiled |= other;
+            } else if (s_gvViewSince != 0) {
+                if (!s_gvViewSpoiled && SDL_GetTicks() - s_gvViewSince < 600) {
+                    m_gvOpenMenu = true;
+                    gv::XboxLog("pad: View tapped, menu");
+                }
+                s_gvViewSince = 0;
+            }
             if (!combo) {
                 s_gvComboSince = 0;
             } else if (s_gvComboSince == 0) {
@@ -2208,8 +2227,21 @@ void App::RunEmulator() {
             ImGui::SetMouseCursor(ImGuiMouseCursor_None);
         }
 
+        // Game Vault: View tapped (above): Alt down this frame, up the next, so the menu bar takes the focus
+        if (m_gvAltUp) {
+            io.AddKeyEvent(ImGuiMod_Alt, false);
+            io.AddKeyEvent(ImGuiKey_LeftAlt, false);
+            m_gvAltUp = false;
+        }
+        if (m_gvOpenMenu) {
+            io.AddKeyEvent(ImGuiMod_Alt, true);
+            io.AddKeyEvent(ImGuiKey_LeftAlt, true);
+            io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+            m_gvOpenMenu = false;
+            m_gvAltUp = true;
+        }
         // Selectively enable gamepad navigation if ImGui navigation is active
-        if (io.NavActive) {
+        if (io.NavActive || m_gvAltUp) {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         } else {
             io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
@@ -2241,7 +2273,7 @@ void App::RunEmulator() {
             // -- Full screen mode --
 
             // Always show main menu bar if some ImGui element is focused
-            if (io.NavActive || ImGui::IsAnyItemFocused()) {
+            if (io.NavActive || ImGui::IsAnyItemFocused() || m_gvAltUp) {
                 return true;
             }
 
