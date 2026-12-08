@@ -120,6 +120,7 @@
 
 #include <backends/imgui_impl_sdl3.h>
 
+#include <imgui_internal.h> // Game Vault: View tap focuses the menu bar (FocusWindow, SetNavID)
 #include <imgui.h>
 
 #include <cmrc/cmrc.hpp>
@@ -141,6 +142,9 @@
 CMRC_DECLARE(Ymir_sdl3_rc);
 
 using clk = std::chrono::steady_clock;
+
+static int s_gvMenuFrames = 0;     // Game Vault: View tap, frames the menu bar stays up for the focus
+static bool s_gvMenuFocus = false; // Game Vault: View tap, "File" still to take the focus
 
 namespace app {
 
@@ -1567,6 +1571,17 @@ void App::RunEmulator() {
                 }
                 s_gvViewSince = 0;
             }
+            // test hook: <profile>\gvtest_view.txt (uploaded through the Device Portal) = View tapped once; deleted
+            static uint64 s_gvTestPoll = 0;
+            if (SDL_GetTicks() - s_gvTestPoll > 1000) {
+                s_gvTestPoll = SDL_GetTicks();
+                const auto f = m_context.profile.GetPath(ProfilePath::Root) / "gvtest_view.txt";
+                std::error_code ec;
+                if (std::filesystem::is_regular_file(f, ec) && std::filesystem::remove(f, ec)) {
+                    m_gvOpenMenu = true;
+                    gv::XboxLog("test hook: View tapped, menu");
+                }
+            }
             if (!combo) {
                 s_gvComboSince = 0;
             } else if (s_gvComboSince == 0) {
@@ -2227,18 +2242,17 @@ void App::RunEmulator() {
             ImGui::SetMouseCursor(ImGuiMouseCursor_None);
         }
 
-        // Game Vault: View tapped (above): Alt down this frame, up the next, so the menu bar takes the focus
-        if (m_gvAltUp) {
-            io.AddKeyEvent(ImGuiMod_Alt, false);
-            io.AddKeyEvent(ImGuiKey_LeftAlt, false);
-            m_gvAltUp = false;
-        }
+        // Game Vault: View tapped (above): the menu bar is drawn and its first menu takes the focus (in full screen
+        // a simulated Alt did nothing: no ImGui window had the focus to switch to its menu layer, 12-07 console test).
+        // m_gvAltUp = focus asked; s_gvMenuFrames keeps the bar up until the focus is in it
         if (m_gvOpenMenu) {
-            io.AddKeyEvent(ImGuiMod_Alt, true);
-            io.AddKeyEvent(ImGuiKey_LeftAlt, true);
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
             m_gvOpenMenu = false;
             m_gvAltUp = true;
+            s_gvMenuFrames = 10;
+            s_gvMenuFocus = true;
+        } else if (s_gvMenuFrames > 0 && --s_gvMenuFrames == 0) {
+            m_gvAltUp = false;
         }
         // Selectively enable gamepad navigation if ImGui navigation is active
         if (io.NavActive || m_gvAltUp) {
@@ -2294,6 +2308,16 @@ void App::RunEmulator() {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
             if (ImGui::BeginMainMenuBar()) {
                 ImGui::PopStyleVar();
+                if (m_gvAltUp && s_gvMenuFocus) { // Game Vault: View tapped: "File" takes the focus once
+                    // (SetKeyboardFocusHere did nothing on the menu layer, 12-07 console test): the bar's window
+                    // gets the focus and the nav cursor goes on "File", as Alt does on a PC
+                    ImGuiWindow *bar = ImGui::GetCurrentWindow();
+                    ImGui::FocusWindow(bar);
+                    ImGui::SetNavID(ImGui::GetID("File"), ImGuiNavLayer_Menu, 0, ImRect());
+                    ImGui::GetCurrentContext()->NavCursorVisible = true;
+                    ImGui::GetCurrentContext()->NavHighlightItemUnderNav = true;
+                    s_gvMenuFocus = false;
+                }
                 if (ImGui::BeginMenu("File")) {
                     // CD drive
                     if (ImGui::MenuItem("Load disc image",
