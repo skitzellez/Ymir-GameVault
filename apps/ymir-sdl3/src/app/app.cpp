@@ -1548,9 +1548,26 @@ void App::RunEmulator() {
             // the link's launchOnExit, gamevault:?from=ymir)
             static uint64 s_gvComboSince = 0;
             bool combo = false;
+            // Game Vault 12-07 (bizzle6791 10-28: one combo back to Game Vault in every emulator): Menu + LB + RB
+            // held for 2 seconds does the same
+            static uint64 s_gvQuickSince = 0;
+            bool quick = false;
             for (auto &[id, pad] : gamepads) {
                 combo |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK) &&
                          SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START);
+                quick |= SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START) &&
+                         SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+                         SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+            }
+            if (!quick) {
+                s_gvQuickSince = 0;
+            } else if (s_gvQuickSince == 0) {
+                s_gvQuickSince = SDL_GetTicks();
+            } else if (SDL_GetTicks() - s_gvQuickSince >= 2000) {
+                s_gvQuickSince = 0;
+                gv::XboxLog("pad: Menu + LB + RB held, back to Game Vault");
+                SDL_Event quitEvent{.type = SDL_EVENT_QUIT};
+                SDL_PushEvent(&quitEvent);
             }
             // Game Vault 12-07 (Fonslayer: the menu cannot be reached with the controller): a short tap of View
             // alone opens the menu bar (as Alt on a keyboard); the D-pad, A and B then work in it
