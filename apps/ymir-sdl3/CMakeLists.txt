@@ -3,6 +3,7 @@ add_executable(ymir-sdl3
     src/main.cpp
     src/winmain.cpp
     src/gv/gv_xbox.cpp
+    src/gv/gv_module_throw.cpp
     src/gv/gv_xbox.hpp
 
     src/app/app.cpp

@@ -10,8 +10,10 @@
     #include <objc/message.h>
 #endif
 
+#include <chrono>
 #include <exception>
 #include <memory>
+#include <thread>
 
 #include <gv/gv_xbox.hpp>
 
@@ -67,6 +69,39 @@ static std::string GvLinkValue(const std::string &link, const char *key) {
 
 int main(int argc, char **argv);
 
+extern "C" IMAGE_DOS_HEADER __ImageBase; // this module (also when it is not the .exe)
+
+// A launcher in the package may start Ymir from this module (YmirTopMain, at the end of this file) and pass this table.
+struct YmirBaseApi {
+    uint32_t size, version;
+    void (*log)(const wchar_t *line);
+    const char *(*av_version_info)();
+    const wchar_t *local_folder;
+    uint8_t *top_base;
+    uint64_t top_size;
+    const wchar_t *top_version;
+    const wchar_t *top_from;
+    void (*mark_good)();
+    void (*set_crash_filter)(long (*filter)(void *exception_pointers));
+};
+static const YmirBaseApi *g_gvBase = nullptr;
+
+// how the last run ended (LocalState\run_state.txt): running, closed, suspended or crashed
+static void GvRunState(const char *state) {
+    if (!g_gvBase || !g_gvBase->local_folder) {
+        return;
+    }
+    const std::wstring path = std::wstring(g_gvBase->local_folder) + L"\\run_state.txt";
+    const HANDLE f = CreateFile2(path.c_str(), GENERIC_WRITE, 0, CREATE_ALWAYS, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    DWORD written = 0;
+    WriteFile(f, state, (DWORD)strlen(state), &written, nullptr);
+    FlushFileBuffers(f);
+    CloseHandle(f);
+}
+
 // Game Vault (Xbox): a Saturn BIOS (the player's own) is looked for when roms\ipl has none: the disc's folder, the folder
 // above it, then the usual BIOS folders on every drive; the first one found is copied into roms\ipl.
 static void GvFindSaturnBios(const std::string &profile, const std::string &disc) {
@@ -120,6 +155,16 @@ static int SDLCALL GvXboxMain(int, char **) {
     SDL_SetHint("SDL_JOYSTICK_WGI", "1");
     // The activation (and its link) arrives while SDL pumps the window's events
     SDL_InitSubSystem(SDL_INIT_VIDEO);
+    SDL_AddEventWatch(
+        [](void *, SDL_Event *e) -> bool {
+            if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) {
+                GvRunState("suspended");
+            } else if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+                GvRunState("running");
+            }
+            return true;
+        },
+        nullptr);
     const char *uri = nullptr;
     for (int i = 0; i < 300 && (uri = SDL_GetHint("SDL_WINRT_ACTIVATION_URI")) == nullptr; i++) {
         SDL_PumpEvents();
@@ -136,7 +181,7 @@ static int SDLCALL GvXboxMain(int, char **) {
     gv::XboxLog("Ymir for Game Vault " Ymir_VERSION ", link: " + link);
     {
         char base[32];
-        snprintf(base, sizeof(base), "%p", (void *)GetModuleHandleW(nullptr));
+        snprintf(base, sizeof(base), "%p", (void *)&__ImageBase);
         gv::XboxLog(std::string("exe base: ") + base);
     }
 
@@ -173,6 +218,7 @@ static int SDLCALL GvXboxMain(int, char **) {
     }
     s_argv[argc] = nullptr;
     const int ret = main(argc, const_cast<char **>(s_argv));
+    GvRunState("closed");
     gv::XboxLog("exit code " + std::to_string(ret));
     return ret;
 }
@@ -280,3 +326,25 @@ int main(int argc, char **argv) {
 
     return 0;
 }
+
+#if defined(_WIN32)
+extern "C" __declspec(dllexport) int YmirTopMain(const YmirBaseApi *api) {
+    g_gvBase = api;
+    if (api->version >= 2) {
+        GvRunState("running");
+        if (api->set_crash_filter) {
+            api->set_crash_filter([](void *) -> long {
+                GvRunState("crashed");
+                return EXCEPTION_CONTINUE_SEARCH;
+            });
+        }
+        if (api->mark_good) {
+            std::thread([] {
+                std::this_thread::sleep_for(std::chrono::seconds(45));
+                g_gvBase->mark_good();
+            }).detach();
+        }
+    }
+    return main(0, nullptr);
+}
+#endif
