@@ -56,6 +56,7 @@ standalone Ymir, made for Xbox Series X|S in Dev Mode. Game Vault sends your Sat
 
 - Ymir: © StrikerX3 and contributors, GPL-3.0: see [LICENSE](LICENSE).
 - SDL, ImGui and the other libraries keep their own licences; the app carries them in its `licenses` folder.
+- SDL3 on the Xbox: [SDL3-UWP](https://github.com/XboxEmulationHub/SDL3-UWP) by SternXD (XboxEmulationHub).
 - Xbox port: Skitzelles, in `xbox/`, `apps/ymir-sdl3/src/gv/` and the changes marked "Game Vault" in the source.
 
 This is a modified version of Ymir, not made or supported by the Ymir project. Please report problems with this app to Game Vault, not to them.
