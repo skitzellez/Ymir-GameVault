@@ -117,6 +117,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_misc.h>
+#include <SDL3/SDL_vulkan.h>
 
 #include <backends/imgui_impl_sdl3.h>
 
@@ -804,6 +805,12 @@ void App::RunEmulator() {
         SDL_SetNumberProperty(windowProps, SDL_PROP_WINDOW_CREATE_Y_NUMBER, windowY);
         SDL_SetBooleanProperty(windowProps, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
         SDL_SetBooleanProperty(windowProps, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, settings.video.fullScreen.Get());
+#if YMIR_PLATFORM_HAS_VULKAN
+        // Create window with Vulkan support only if Vulkan can be loaded successfully
+        if (SDL_Vulkan_LoadLibrary(nullptr) && SDL_Vulkan_GetVkGetInstanceProcAddr() != nullptr) {
+            SDL_SetBooleanProperty(windowProps, SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN, true);
+        }
+#endif
     }
 
     screen.window = SDL_CreateWindowWithProperties(windowProps);
@@ -828,6 +835,8 @@ void App::RunEmulator() {
 
     // ---------------------------------
     // Create graphics backend
+
+    ScopeGuard sgDeinitVideo{[&] { m_graphicsService.DestroyGraphicsContext(); }};
 
     gfx::PresentMode presentMode = gfx::PresentMode::VSync;
     {
@@ -1825,6 +1834,14 @@ void App::RunEmulator() {
                     m_displayService.PersistWindowGeometry();
                 }
                 break;
+            case SDL_EVENT_WINDOW_MAXIMIZED:
+            case SDL_EVENT_WINDOW_RESTORED:
+                // Get window size
+                int width, height;
+                SDL_GetWindowSize(screen.window, &width, &height);
+                m_graphicsService.ResizeFramebuffer(width, height);
+                break;
+            case SDL_EVENT_WINDOW_MINIMIZED:
             case SDL_EVENT_WINDOW_RESIZED:
                 m_graphicsService.ResizeFramebuffer(evt.window.data1, evt.window.data2);
                 [[fallthrough]];

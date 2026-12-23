@@ -441,6 +441,12 @@ if (Vulkan_FOUND)
     target_sources(ymir-sdl3 PRIVATE
         src/app/services/gfx/gfx_context_impl_vulkan.cpp
         src/app/services/gfx/gfx_context_impl_vulkan.hpp
+        src/app/services/gfx/gfx_context_spec_vulkan.hpp
+        src/app/services/gfx/gfx_vulkan_utils.cpp
+        src/app/services/gfx/gfx_vulkan_utils.hpp
+    )
+    target_link_libraries(ymir-sdl3 PRIVATE
+        Vulkan::Headers
     )
 endif ()
 
@@ -534,7 +540,6 @@ find_package(date CONFIG REQUIRED)
 find_package(OpenSSL CONFIG REQUIRED)
 find_package(CURL REQUIRED)
 find_package(rtmidi CONFIG REQUIRED)
-find_package(SDL3 CONFIG REQUIRED)
 find_package(tomlplusplus CONFIG REQUIRED)
 
 target_include_directories(ymir-sdl3
